@@ -1,0 +1,122 @@
+= RESTEasy Release Procedure:
+
+. Check the queue for any PR's that seem like that might be important for the release and review/merge them.
+. Check the https://github.com/resteasy/resteasy/actions/workflows/resteasy-tck.yml[TCK status] to ensure the TCK is passing. 
+. Ensure you've got a fresh environment.
++
+[source,bash]
+----
+git fetch upstream
+git reset --hard upstream/${branch}
+----
+
+. Do a build locally to make sure all is working as expected. Note, you should define the `-Dmaven.repo.local=` property and point it to a clean local maven repostory.
++
+[source,bash]
+----
+mvn clean install site -DskipTests -Prelease -Pjboss-release -Dmaven.repo.local=/tmp/m2/repository
+----
+
+. If successful, update the version to the next release. The simplest way to do this is in your IDE. Note though you should likely do a `mvn clean -Prelease` first to not update things in the `target` directory.
+
+. `git diff` to see the diff and make sure it looks okay.
+. Again do a build to make sure everything builds
++
+[source,bash]
+----
+mvn clean install site -DskipTests -Prelease -Pjboss-release -Dmaven.repo.local=/tmp/m2/repository
+----
+
+  . If everything looks okay, commit the changes
++
+[source,bash]
+----
+git commit -s -S -a -m "Prepare for ${newVersion} release"
+----
+
+. Next we need to merge the commit in the branch we're releasing on.
++
+[source,bash]
+----
+git checkout $branch
+git merge --ff-only $releaseBranch
+----
+
+. Do one more build from the releasing branch, e.g. main in or another version branch. This will build the documentation we need.
++
+[source,bash]
+----
+mvn clean install site -DskipTests -Prelease -Pjboss-release -Dmaven.repo.local=/tmp/m2/repository
+----
+
+. We can now deploy to JBoss Nexus
++
+[source,bash]
+----
+mvn deploy -DskipTests -Pjboss-release -Dmaven.repo.local=$HOME/tmp/m2/repository
+----
+
+. Log into the Nexus, validate the release looks okay and close the repository.
+. Create a tag for the new release
++
+[source,bash]
+----
+git tag ${newVersion}
+----
+
+. At this stage your Nexus repository should be ready to be relased. Release the repository.
+. Push the tag up to GitHub
++
+[source,bash]
+----
+git push upstream ${newVersion}
+----
+
+. Copy the distribution archives
++
+[source,bash]
+----
+cp distribution/target/distribution/resteasy-${newVersion}-all.zip ~/tmp/resteasy-releases/
+cp distribution/src-distribution/target/distribution/resteasy-${newVersion}-src.zip ~/tmp/resteasy-releases/
+----
+
+. Prepare to update the version for the next release.
++
+[source,bash]
+----
+mvn clean -Prelease
+----
+
+. Run the same steps to check that changes and commit the new release. The commit text should be something like "Next is ${nextVersion}".
+. Navigate to the directory where you placed the distribution archives, then unzip `\*-all.zip`.
++
+[source,bash]
+----
+cd ~/tmp/resteasy-releases
+unzip resteasy-\*-all.zip
+----
+
+. Prepare the tag for a release on GitHub and add the two ZIP's to the release. Choose whether it's the latest release or a pre-release and publish the release.
+. In the unzipped distritbution, naviate to the `docs` directory. This should contain a `javadocs` directory and a `userguide` directory. You can use `rsync` or GUI client, e.g. FileZilla, to upload both directories to the JBoss documentation server. However, first you must navigate to the `/docs_htdocs/resteasy/docs` directory and create a new directory with the release version.
++
+NOTE: This will change in the future to deploy to GitHub Pages
+. Push the branch to upstream
+
+== Updating the web site
+
+. Navigate to your local https://github.com/resteasy/resteasy.github.io repository.
+. Ensure your local branch is up to date and checkout a working branch.
++
+[source,bash]
+----
+git fetch upstream
+git checkout -b y24q1-releases
+----
+
+. Update the `\_data/releases.yaml` adding the new release(s).
+. Create a blog post about the release.
+
+
+== Update JIRA
+
+Finally, JIRA should be updated. The new version needs to be added and the released version needs to be set as released.
